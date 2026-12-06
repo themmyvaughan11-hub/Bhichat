@@ -8,9 +8,16 @@ from google.genai import errors, types
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / "API.env")
 
-# Grab key from Streamlit Cloud Secrets (when online) OR API.env (on your PC)
-api_key = st.secrets.get("GEMINI_API_KEY") if "GEMINI_API_KEY" in st.secrets else os.getenv("GEMINI_API_KEY")
+# Grab key safely from API.env (on your PC) OR Streamlit Secrets (when online)
+api_key = os.getenv("GEMINI_API_KEY")
+if not api_key:
+    try:
+        api_key = st.secrets["GEMINI_API_KEY"]
+    except Exception:
+        api_key = None
+
 client = genai.Client(api_key=api_key)
+
 
 with open(BASE_DIR / "file.txt", "r", encoding="utf-8") as file:
     my_facts = file.read()
@@ -29,15 +36,19 @@ st.set_page_config(page_title="Bhichat", page_icon="🤖")
 st.title("🤖 Bhichat")
 st.caption("Ask me anything!")
 
-# Keep chat history & Gemini session alive across browser clicks
+# Keep BOTH the client and the chat session alive across browser clicks
+if "client" not in st.session_state:
+    st.session_state.client = genai.Client(api_key=api_key)
+
 if "chat" not in st.session_state:
-    st.session_state.chat = client.chats.create(
+    st.session_state.chat = st.session_state.client.chats.create(
         model="gemini-3.5-flash-lite",
         config=types.GenerateContentConfig(
             system_instruction=SYSTEM_RULES,
             temperature=0.7,
         ),
     )
+
 if "messages" not in st.session_state:
     st.session_state.messages = [
         {"role": "assistant", "content": "Hi! Ask me anything."}
